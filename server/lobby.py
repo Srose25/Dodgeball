@@ -26,6 +26,7 @@ class PlayerSession:
     connected: bool = True
     last_gameplay_seq: int | None = None
     send: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+    close: Callable[[], Awaitable[None]] | None = None
     lobby: "LobbyRuntime | None" = None
 
 
@@ -109,6 +110,10 @@ class LobbyRuntime:
 
     def tick_once(self) -> Snapshot:
         """Apply all queued commands in receive order and advance one tick."""
+
+        if self.simulation.state.phase in {GamePhase.HOST_DISCONNECTED, GamePhase.CLOSED}:
+            self.pending.clear()
+            return self.simulation.snapshot()
 
         queued = sorted(self.pending, key=lambda item: item.receive_ordinal)
         self.pending.clear()

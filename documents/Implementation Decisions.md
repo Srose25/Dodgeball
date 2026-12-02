@@ -32,7 +32,17 @@ The approved clarification says that starting points are zero, score determines 
 
 - `damage` is a separate combat quantity and never becomes negative.
 - `round_score` starts at zero and is the only value used to select the round winner.
-- A valid damage event awards the corresponding positive score to the attacking/source player, using the same 100/50/25 contact weighting as the damage event unless manual testing identifies a mismatch.
+- The score recipient remains deferred: the Q&A says a hit player loses points, while the earlier implementation decision proposed awarding the source player. Sprint 2 does not silently change the existing gameplay rule.
 - Round score resets at the start of every round.
 - `round_wins` persists only in memory until match result, then is discarded.
 - The Engineer must expose these values separately in state and snapshots so manual testing can change the scoring adapter without rewriting physics.
+
+### Sprint 2 user impact and follow-up
+
+The current implementation mirrors the damage event into the hit player's
+nonnegative `round_score`. This is deterministic but may not match the intended
+source-recipient rule. Starting score is also zero-based, while older material
+described remaining points. The user must approve the score recipient and
+starting-score model before this behavior is changed. The follow-up must update
+this record, the architecture/protocol wording, the simulation rule, and focused
+regression tests together.

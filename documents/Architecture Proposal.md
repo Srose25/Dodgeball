@@ -1,6 +1,15 @@
 # Dodgeball! Architecture Proposal — v1 Handoff
 
-Status: Approved architecture handoff with provisional implementation defaults. No game code is implemented by this document.
+## Sprint 2 hosting boundary
+
+The browser assets may be published under a repository-site prefix such as
+`https://USERNAME.github.io/dodgeball-project/`. They use relative paths and
+connect to an explicitly configured backend WebSocket endpoint. GitHub Pages
+does not serve `/ws` or execute Python. HTTPS hosting requires a separately
+deployed `wss://` endpoint; TLS termination remains outside the Python
+simulation/server process. `0.0.0.0` is never a browser URL.
+
+Status: Approved architecture handoff with Sprint 2 deployment amendments. No game code is implemented by this document.
 
 ## 1. Authority and scope
 
@@ -161,6 +170,10 @@ These are explicit Architect positions for discussion with the Engineer. They ar
 
 **Architect position:** the host runs the authoritative Python server locally on the LAN; the host browser may also be one of the four players. The server binds to an explicitly configured LAN address and port. The join code identifies the lobby; the host must share the reachable LAN URL/address separately unless the implementation supplies a clearly approved discovery mechanism.
 
+For Sprint 2, GitHub Pages is a static repository-site frontend only. It does not serve `/ws` or execute Python. The published artifact is the contents of `client/`, available under a repository prefix such as `https://username.github.io/dodgeball-project/`. The browser must use an explicitly configured backend endpoint rather than deriving one from the GitHub Pages hostname.
+
+Local HTTP uses `ws://` (for example, `ws://localhost:8765/ws` or the host LAN address). An HTTPS GitHub Pages page requires a trusted `wss://` endpoint. TLS termination is outside the Python simulation/server process and may be provided by a reverse proxy or tunnel forwarding to the local Python WebSocket server. `0.0.0.0` is a bind address and is never a browser URL.
+
 Public hosting, TLS, NAT traversal, authentication, persistence, and host migration are out of scope for v1.
 
 **Status:** Resolved provisionally in `documents/Implementation Decisions.md`; Engineer may tune only for local machine conflicts.
@@ -199,7 +212,7 @@ For a non-host disconnect, finish the current server turn if the disconnected pl
 
 ### 8.7 Browser/server packaging
 
-**Architect position:** serve the browser client from the same Python host where practical, while keeping static asset serving separate from simulation and transport responsibilities. During LAN development, Chrome loads the host's HTTP URL and connects to the matching `ws://` endpoint. CORS/origin checks should allow the configured LAN origin only; `wss://` is deferred with public deployment.
+**Architect position:** serve the browser client from the same Python host where practical for local development, while also publishing the same `client/` assets as the GitHub Pages repository-site artifact. The client uses a runtime `client/config.js` contract containing an explicit WebSocket endpoint, with a query-string override available for testing. Same-origin fallback is permitted only for documented local HTTP origins; a hosted HTTPS page with no configured endpoint must show an actionable configuration error. CORS/origin checks must allow the configured deployment origin without making the browser authoritative.
 
 **Status:** Resolved provisionally as same-process HTTP plus WebSocket serving, with LAN-origin checks described in `documents/Implementation Decisions.md`.
 
@@ -220,6 +233,16 @@ When the host connection closes in any active or setup phase:
 5. The server closes the remaining connections after the terminal message is flushed.
 
 This behavior must be covered by the LAN stopping point. Reconnection and host migration are explicitly not implemented.
+
+The transport must explicitly own and close every remaining WebSocket, stop the lobby task, remove the lobby from server registries, and make cleanup idempotent. Broadcasting the terminal event without closing the live sockets is insufficient.
+
+## 9A. Sprint 2 gameplay blocker record
+
+The authoritative match-start transition must create a deterministic `ball-1` before the first active snapshot. Its spawn transform and initial velocity belong in centralized simulation configuration. The spawn must be stage-contained and must not overlap a player at match start. Returning to setup clears the prior match's balls.
+
+The approved user requirements describe ball contacts as deducting points from the player hit, while later implementation notes describe awarding score to an attacking/source player. A ball has no owner/source player, and a zero starting score cannot support nonnegative deductions. This conflict is intentionally deferred for a follow-up user decision; the Engineer must not silently change the winner rule or invent ball ownership.
+
+The required follow-up decision is the positive starting-score value and confirmation of the ranking model. The recommended model is victim-centric: damage and remaining nonnegative score are separate fields, ball contact changes the victim's damage and remaining score, and the highest remaining score wins the round. Until that decision is recorded, scoring behavior is not a Sprint 2 completion criterion.
 
 ## 10. Readability and implementation gates
 

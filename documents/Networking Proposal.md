@@ -1,6 +1,15 @@
 # Dodgeball! Networking Proposal — v1
 
-**Status: Approved v1 networking handoff; SP-6 design gate finalized.**
+## Sprint 2 hosted frontend boundary
+
+GitHub Pages is static-only and hosts the repository-prefix-safe `client/`
+assets. The frontend reads `client/config.js` or an explicit `?ws=` override
+for the backend endpoint. Same-origin WebSocket fallback is restricted to local
+HTTP development. A GitHub Pages HTTPS deployment requires `wss://`; TLS,
+reverse-proxy, tunnel, firewall, and public DNS infrastructure are external to
+the Python authority and are not provided by this repository.
+
+**Status: Approved v1 networking handoff; SP-6 design gate finalized; Sprint 2 deployment amendments recorded.**
 
 No networking or game code is implemented by this document.
 
@@ -26,7 +35,11 @@ Use browser-native WebSockets carrying UTF-8 JSON and Python's focused `websocke
 
 The host runs the authoritative Python server on the LAN and may also occupy one player seat. The default bind is `0.0.0.0` on TCP port `8765`; if unavailable, the server selects the next available port in `8766`–`8775` and reports it. A six-character uppercase alphanumeric join code identifies the lobby. The host shares `http://<lan-ip>:<port>/`; the browser derives `ws://<same-host>:<port>/ws`.
 
-Public hosting, TLS/`wss://`, NAT traversal, authentication, persistence, and host migration are out of scope for v1.
+For Sprint 2, the frontend may be published as a GitHub Pages repository site, with the contents of `client/` placed at the published site root under the repository prefix. GitHub Pages remains static: it cannot serve `/ws` or run the Python server. The browser therefore connects to a separately configured backend endpoint.
+
+Local development uses `ws://` over the same-process HTTP server. The HTTPS GitHub Pages frontend requires a trusted `wss://` endpoint. TLS termination belongs to a reverse proxy or tunnel in front of the Python WebSocket server; the Python simulation remains unchanged and authoritative. The bind address `0.0.0.0` must never be documented as a browser destination.
+
+Public matchmaking, authentication, persistence, host migration, and general production hardening remain out of scope for v1.
 
 ### 2.3 Protocol schema — implementation contract
 
@@ -89,7 +102,7 @@ Repeated, stale, duplicate, malformed, out-of-state, and out-of-turn commands ar
 
 Admission stops at four active players. There are no spectators, reconnect slots, or host migration in v1.
 
-If the host disconnects during lobby, setup, or match play, the server transitions to `HOST_DISCONNECTED`, sends the terminal event to remaining clients, accepts no further commands, shows an ended screen, and closes the remaining connections after the event is flushed.
+If the host disconnects during lobby, setup, or match play, the server transitions to `HOST_DISCONNECTED`, sends the terminal event to remaining clients, accepts no further commands, shows an ended screen, and explicitly closes every remaining WebSocket after the event is flushed. Cleanup must stop the lobby task, remove the lobby from registries, and be idempotent.
 
 For a non-host disconnect, finish the current server turn if that player is active, but stop accepting commands from that connection immediately. At turn completion, remove the player from future scheduling. If no turn is active, remove them immediately. If the player was the last active player, end the match as an abandoned session with a structured terminal event.
 
@@ -97,9 +110,9 @@ For a non-host disconnect, finish the current server turn if that player is acti
 
 Keep static-file serving separate from simulation and transport responsibilities. For the LAN milestone, prefer serving the browser client from the same Python host so Chrome loads the host's HTTP URL and connects to the matching `ws://` endpoint. A separate static server is allowed only if it does not change the LAN join instructions or create an avoidable origin problem.
 
-The Python host serves `client/` static files and the WebSocket endpoint from one process. The server allows the exact origin derived from its own HTTP URL and same-origin requests; loopback origins may be allowed for local development. `wss://`, public deployment security, and authentication are deferred.
+The Python host serves `client/` static files and the WebSocket endpoint from one process for local development. GitHub Pages publishes the same frontend assets separately. The browser reads an explicit runtime endpoint from `client/config.js`; a query-string override is allowed for testing. Same-origin endpoint derivation is allowed only for documented local HTTP origins. Hosted HTTPS requires configured `wss://`; missing hosted configuration must produce a visible error instead of connecting to the GitHub Pages hostname.
 
-The final implementation decision must specify whether the selected Python process serves static files, the exact origin policy, and how the browser derives the WebSocket endpoint from the host URL.
+The deployment documentation must specify the GitHub Pages URL, backend WSS URL, local/LAN WS URL, firewall requirements, TLS termination method, and expected `101 Switching Protocols` result.
 
 ### 2.8 Determinism boundary — agreed
 
@@ -132,6 +145,12 @@ The remaining implementation details are resolved provisionally in `documents/Im
 ## 5. Conflict check
 
 No approval blocker remains. The Architect and Engineer may tune provisional physics values during manual testing, while preserving the server authority, message contract, and stopping-point workflow.
+
+## 5A. Sprint 2 gameplay blocker record
+
+The match-start path must create deterministic `ball-1` before the first active snapshot. Spawn configuration is server-owned, stage-contained, non-overlapping, and cleared when returning to setup.
+
+The score-recipient/starting-score conflict is deferred. Existing documents disagree between victim point deduction and source-player score awarding; a ball has no source owner, and starting at zero conflicts with nonnegative deductions. No Sprint 2 implementation may silently resolve this. The follow-up decision must select a positive starting-score value and confirm whether the highest remaining score remains the winner. QA must report the limitation rather than sign off scoring semantics.
 
 ## 6. SP-6 artifact record
 

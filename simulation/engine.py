@@ -132,10 +132,15 @@ class Simulation:
             results = [self._handle(command) for command in order_commands(list(commands))]
 
         self.state.last_command_results = tuple(results)
+        match_just_started = (
+            any(result.accepted and result.message == "match started" for result in results)
+            and self.state.phase is GamePhase.ACTIVE_TURN
+        )
         self._move_players()
         self._advance_balls()
         self._resolve_attacks()
-        self._resolve_ball_contacts()
+        if not match_just_started:
+            self._resolve_ball_contacts()
         self._separate_players()
         self._expire_turn_if_due()
         self._pending_attacks.clear()
@@ -254,6 +259,9 @@ class Simulation:
             self.state.round_winner_history = ()
             self.state.match_winners = ()
             self.state.match_result = None
+            self._contact_tracker = ContactTracker()
+            if "ball-1" not in self.state.balls:
+                self._spawn_match_ball()
             self.state.phase = GamePhase.ACTIVE_TURN
             self._begin_next_turn()
             return CommandResult(True, "accepted", "match started")
@@ -300,6 +308,36 @@ class Simulation:
             round_number=self.state.turn.round_number,
         )
         self.state.players[active_player_id].attack_used = False
+
+    def _spawn_match_ball(self) -> None:
+        """Create the deterministic server-owned ball for a new match."""
+
+        stage = StageBounds(self.state.stage.width, self.state.stage.height)
+        template = self.state.balls.get(sorted(self.state.balls)[0]) if self.state.balls else None
+        spawn_position = (
+            Vec2(template.position_x, template.position_y)
+            if template is not None
+            else Vec2(self.state.stage.width / 2, self.state.stage.height / 4)
+        )
+        spawn_velocity = (
+            Vec2(template.velocity_x, template.velocity_y)
+            if template is not None
+            else Vec2(180.0, 120.0)
+        )
+        position = contain_circle(
+            spawn_position,
+            self.state.config.ball_collision_radius,
+            stage,
+        )
+        self.state.balls["ball-1"] = DodgeballState(
+            ball_id="ball-1",
+            position_x=position.x,
+            position_y=position.y,
+            velocity_x=spawn_velocity.x,
+            velocity_y=spawn_velocity.y,
+            visible_radius=self.state.config.ball_visible_radius,
+            collision_radius=self.state.config.ball_collision_radius,
+        )
 
     def _move_players(self) -> None:
         """Advance regular movement and existing knockback for every player."""

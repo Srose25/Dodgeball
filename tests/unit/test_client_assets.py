@@ -16,7 +16,7 @@ class ClientAssetTests(unittest.TestCase):
         for marker in ("screen-lobby", "screen-setup", "screen-game", "screen-result", "game-canvas", "player-count", "setup-status", "client.js"):
             self.assertIn(marker, html)
         self.assertIn('<link rel="stylesheet" href="styles.css">', html)
-        self.assertIn('<script type="module" src="/client.js"></script>', html)
+        self.assertIn('<script type="module" src="client.js"></script>', html)
 
     def test_static_asset_paths_and_mime_extensions_match_server_contract(self) -> None:
         """Static browser references map to files and expected response types."""
@@ -24,7 +24,8 @@ class ClientAssetTests(unittest.TestCase):
         html = (CLIENT / "index.html").read_text(encoding="utf-8")
         referenced = re.findall(r'(?:href|src)="([^"#?]+)"', html)
         self.assertIn("styles.css", referenced)
-        self.assertIn("/client.js", referenced)
+        self.assertIn("client.js", referenced)
+        self.assertNotIn("/client.js", referenced)
         for reference in referenced:
             asset = CLIENT / reference.lstrip("/")
             self.assertTrue(asset.is_file(), reference)
@@ -46,7 +47,8 @@ class ClientAssetTests(unittest.TestCase):
         for marker in ("create_lobby", "join_lobby", "host_config", "ready", "start_match", "move_start", "move_stop", "attack", "command_rejected", "state_snapshot", "authoritativePhase", "active_turn"):
             self.assertIn(marker, script)
         self.assertIn("new WebSocket", script)
-        self.assertIn("/ws", script)
+        self.assertIn("configuredWebSocketUrl", script)
+        self.assertIn("configuredWebSocketUrl", script)
         self.assertIn("hello", script)
         self.assertIn("welcome", script)
         self.assertIn("lobby_state", script)
@@ -88,6 +90,24 @@ class ClientAssetTests(unittest.TestCase):
         script = (CLIENT / "client.js").read_text(encoding="utf-8")
         self.assertRegex(script, r"authoritativePhase.{0,80}active_turn")
         self.assertRegex(script, r"gameplayKey.{0,240}authoritativePhase")
+
+    def test_runtime_endpoint_configuration_is_explicit_and_repository_safe(self) -> None:
+        """Hosted pages use explicit configuration while local HTTP may fall back safely."""
+
+        config = (CLIENT / "config.js").read_text(encoding="utf-8")
+        self.assertIn("BACKEND_WS_URL", config)
+        self.assertIn("URLSearchParams", config)
+        self.assertIn("wss://host/ws", config)
+        self.assertIn("localhost", config)
+        self.assertNotIn("location.host}/ws", config)
+
+    def test_module_imports_are_relative(self) -> None:
+        """ES module imports remain valid under a repository-site prefix."""
+
+        script = (CLIENT / "client.js").read_text(encoding="utf-8")
+        self.assertIn("from'./renderer.js'", script)
+        self.assertIn("from'./hud.js'", script)
+        self.assertIn("from'./config.js'", script)
 
 
 if __name__ == "__main__":

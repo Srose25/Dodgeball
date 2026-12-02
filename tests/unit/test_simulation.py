@@ -46,6 +46,16 @@ class SimulationTests(unittest.TestCase):
         simulation.step()
         self.assertEqual((simulation.state.tick, simulation.state.revision), (1, 1))
 
+    def test_match_start_spawns_deterministic_ball_when_none_exists(self) -> None:
+        """A production match always begins with the server-owned ball-1."""
+
+        first = self._active_simulation()
+        second = self._active_simulation()
+        self.assertEqual(tuple(first.state.balls), ("ball-1",))
+        self.assertEqual(first.snapshot().ball_positions, second.snapshot().ball_positions)
+        self.assertEqual(first.state.balls["ball-1"].velocity_x, 180.0)
+        self.assertEqual(first.state.balls["ball-1"].velocity_y, 120.0)
+
     def test_replay_is_identical(self) -> None:
         """The same initial state and command sequence produce equal snapshots."""
 
@@ -214,7 +224,6 @@ class SimulationTests(unittest.TestCase):
         simulation = Simulation()
         simulation.add_player("p1", "red")
         simulation.add_player("p2", "blue")
-        simulation.add_ball("ball-1", Vec2(1261.5, 360), Vec2(100, 0))
         simulation.step([Command(CommandType.START_SETUP, 1, 1, "p1")])
         simulation.configure_match(turn_seconds=30, requester_id="p1")
         player = simulation.state.players["p1"]
@@ -222,6 +231,10 @@ class SimulationTests(unittest.TestCase):
         simulation.step([Command(CommandType.START_MATCH, 2, 2, "p1")])
         self.assertEqual(player.position_x, simulation.state.config.player_radius)
         ball = simulation.state.balls["ball-1"]
+        ball.position_x = 1261.5
+        ball.position_y = 360.0
+        ball.velocity_x = 100.0
+        simulation.step()
         self.assertEqual(ball.position_x, 1262.0)
         self.assertEqual(ball.velocity_x, -85.0)
 
@@ -261,7 +274,6 @@ class SimulationTests(unittest.TestCase):
         simulation = Simulation()
         simulation.add_player("p1", "red")
         simulation.add_player("p2", "blue")
-        simulation.add_ball("ball-1", Vec2(700, 360))
         simulation.step([Command(CommandType.START_SETUP, 1, 1, "p1")])
         simulation.configure_match(turn_seconds=30, requester_id="p1")
         simulation.step([Command(CommandType.START_MATCH, 2, 2, "p1")])
@@ -269,6 +281,10 @@ class SimulationTests(unittest.TestCase):
         target.position_x = 700.0
         target.position_y = 360.0
         ball = simulation.state.balls["ball-1"]
+        ball.position_x = 700.0
+        ball.position_y = 360.0
+        ball.velocity_x = 0.0
+        ball.velocity_y = 0.0
         simulation.step()
         self.assertEqual(target.damage, 100)
         for expected_damage in (150, 175, 175):
@@ -287,13 +303,23 @@ class SimulationTests(unittest.TestCase):
         simulation = Simulation()
         simulation.add_player("p1", "red")
         simulation.add_player("p2", "blue")
-        simulation.add_ball("ball-b", Vec2(700, 360))
-        simulation.add_ball("ball-a", Vec2(700, 360))
         simulation.step([Command(CommandType.START_SETUP, 1, 1, "p1")])
         simulation.configure_match(turn_seconds=30, requester_id="p1")
         simulation.step([Command(CommandType.START_MATCH, 2, 2, "p1")])
         simulation.state.players["p2"].position_x = 700.0
         simulation.state.players["p2"].position_y = 360.0
+        first = simulation.state.balls.pop("ball-1")
+        first.ball_id = "ball-a"
+        second = type(first)(**{
+            field: getattr(first, field) for field in first.__dataclass_fields__
+        })
+        second.ball_id = "ball-b"
+        for ball in (first, second):
+            ball.position_x = 700.0
+            ball.position_y = 360.0
+            ball.velocity_x = 0.0
+            ball.velocity_y = 0.0
+        simulation.state.balls.update({"ball-a": first, "ball-b": second})
         simulation.step()
         self.assertEqual(simulation.state.players["p2"].damage, 200)
         self.assertEqual(

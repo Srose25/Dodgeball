@@ -66,6 +66,7 @@ class GameServer:
         connection_id = uuid.uuid4().hex[:12]
         session = PlayerSession(connection_id, connection_id, "unknown")
         session.send = lambda message: websocket.send(json.dumps(message, separators=(",", ":")))
+        session.close = getattr(websocket, "close", None)
         self.sessions[connection_id] = session
         try:
             first = await websocket.recv()
@@ -117,6 +118,9 @@ class GameServer:
 
     async def handle_message(self, session: PlayerSession, message: dict[str, Any]) -> None:
         """Validate and route one client message to lobby control or tick intake."""
+
+        if not session.connected:
+            return
 
         last_seq = session.last_gameplay_seq
         check = validate_message(message, last_gameplay_seq=last_seq)
@@ -252,6 +256,22 @@ class GameServer:
             lobby.simulation.step([self.lifecycle_command(session, "host_disconnect")])
             await lobby.broadcast({"version": 1, "type": "host_disconnected", "reason": "host_disconnected"})
             await lobby.stop()
+            remaining = [
+                other
+                for other in lobby.sessions.values()
+                if other is not session and other.connected
+            ]
+            for other in remaining:
+                other.connected = False
+            self.lobbies.pop(lobby.join_code, None)
+            await asyncio.gather(
+                *(other.close() for other in remaining if other.close is not None),
+                return_exceptions=True,
+            )
+            for other in (session, *remaining):
+                self.sessions.pop(other.connection_id, None)
+                other.lobby = None
+            lobby.sessions.clear()
         else:
             player = lobby.simulation.state.players.get(session.player_id)
             if player is not None:

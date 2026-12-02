@@ -103,6 +103,7 @@ class Snapshot:
     stage_height: float
     player_ids: tuple[str, ...]
     player_positions_x: tuple[tuple[str, float], ...]
+    player_positions_y: tuple[tuple[str, float], ...]
     player_velocities_x: tuple[tuple[str, float], ...]
     active_player_id: str | None
     turn_end_tick: int | None
@@ -130,6 +131,10 @@ class Snapshot:
             player_ids=tuple(sorted(state.players)),
             player_positions_x=tuple(
                 (player_id, state.players[player_id].position_x)
+                for player_id in sorted(state.players)
+            ),
+            player_positions_y=tuple(
+                (player_id, state.players[player_id].position_y)
                 for player_id in sorted(state.players)
             ),
             player_velocities_x=tuple(

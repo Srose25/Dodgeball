@@ -161,7 +161,40 @@ class LobbyTests(unittest.TestCase):
             self.assertEqual(lobby.simulation.state.phase.value, "active_turn")
             self.assertEqual(lobby.simulation.state.turn.active_player_id, "p1")
             self.assertEqual(host_messages[-1]["type"], "state_snapshot")
+            self.assertEqual(lobby.snapshot_message()["balls"][0]["id"], "ball-1")
             await server.disconnect(host)
+            await server.disconnect(guest)
+
+        asyncio.run(scenario())
+
+    def test_host_disconnect_closes_guests_and_removes_lobby(self) -> None:
+        """Host termination flushes the event, closes guests, and cleans registry state."""
+
+        async def scenario() -> None:
+            server = GameServer()
+            host_messages: list[dict] = []
+            guest_messages: list[dict] = []
+            closed: list[str] = []
+
+            async def close_host() -> None:
+                closed.append("host")
+
+            async def close_guest() -> None:
+                closed.append("guest")
+
+            host = PlayerSession("c1", "temp", "host", send=async_send(host_messages), close=close_host)
+            guest = PlayerSession("c2", "temp", "guest", send=async_send(guest_messages), close=close_guest)
+            await server.create_lobby(host, {"request_id": "create-1"})
+            code = next(iter(server.lobbies))
+            await server.join_lobby(guest, {"request_id": "join-1", "join_code": code})
+
+            await server.disconnect(host)
+
+            self.assertIn("host_disconnected", [message["type"] for message in guest_messages])
+            self.assertEqual(closed, ["guest"])
+            self.assertFalse(guest.connected)
+            self.assertNotIn(code, server.lobbies)
+            self.assertIsNone(guest.lobby)
             await server.disconnect(guest)
 
         asyncio.run(scenario())
@@ -192,6 +225,9 @@ class LobbyTests(unittest.TestCase):
                 import json
 
                 self.sent.append(json.loads(payload))
+
+            async def close(self) -> None:
+                """Provide the transport cleanup hook used by GameServer."""
 
         async def scenario() -> None:
             server = GameServer()
